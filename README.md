@@ -193,6 +193,12 @@ put the key in `~/.secrets/llama_api_key`.
 - `{file:...}` reads the key from a file, so it never sits in the config itself.
 - `"timeout": false` matters: the first request after a model switch waits for the load.
 - Set `limit.context` to the same value as `ctx-size`, so OpenCode can trim its own context in time.
+- Keep the `qwen4-compact` model and the `agent` block. OpenCode compacts long sessions itself by having the
+  model summarize them, and qwen4 thinks at length in agent sessions (reasoning blocks of 20,000+ characters).
+  With thinking on, the summary of a ~50k-token session used up the 8,192-token output budget before it was
+  finished ("Compaction summary reached the output token limit"). `qwen4-compact` is the same llama.cpp model
+  (`"id": "qwen4"`, so nothing reloads) with `chat_template_kwargs.enable_thinking = false`; the compaction,
+  summary and title agents use it, and normal work keeps thinking on.
 
 **MCP tools in the web UI.** The llama.cpp web UI runs its MCP client in the browser. An MCP server you add there
 must therefore send CORS headers that allow the web UI's origin, and allow the `Authorization` header in
@@ -206,6 +212,7 @@ preflight requests. Without them the browser blocks the call, and the server's l
 | Loads fine, then fails once a chat gets long | The KV cache grows into the last free VRAM | Raise `n-cpu-moe` further, and keep `cache-type-k/v = q8_0`. |
 | "Context size has been exceeded" far below the limit | Several slots (`parallel` > 1) share one KV cache, and another slot holds an old chat | Set `parallel = 1`. |
 | "request (N tokens) exceeds the available context size" | The chat really is longer than `ctx-size` | Use the compaction proxy, or raise `ctx-size` if VRAM allows. |
+| OpenCode: "Compaction summary reached the output token limit" | The model's thinking uses up the output budget while it summarizes a long session | Use a no-thinking model for the compaction agent (`qwen4-compact` in `clients/opencode/opencode.json`), then run `/compact` in the stuck session. |
 | An agent's tool call times out after about 2 minutes | The client's tool timeout is shorter than a long generation | Raise it. Claude Code: env `MCP_TOOL_TIMEOUT=600000`. OpenCode: `"timeout": false` on the provider. |
 | First request after switching models takes about a minute | `--models-max 1` unloads one model and loads the other | Expected. Keep the models on NVMe and give clients a long timeout. |
 | Slow generation, GPU mostly idle | Wrong CPU thread count for the expert layers | Set `threads` to the physical cores in the container's CPU set. |

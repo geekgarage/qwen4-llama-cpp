@@ -13,17 +13,48 @@
       "models": {
         "qwen4": {
           "name": "Qwen4 35B-A3B (local)",
-          "limit": { "context": 65536, "output": 8192 },
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
           "tool_call": true,
           "attachment": true
         },
         "qwen4-abliterated": {
           "name": "Qwen4 35B-A3B abliterated (local)",
-          "limit": { "context": 65536, "output": 8192 },
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
           "tool_call": true,
           "attachment": true
+        },
+        "qwen4-compact": {
+          "id": "qwen4",
+          "name": "Qwen4 35B-A3B (no thinking, for summaries)",
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
+          "tool_call": true,
+          "options": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
         }
       }
+    }
+  },
+  "agent": {
+    "compaction": {
+      "model": "local/qwen4-compact"
+    },
+    "summary": {
+      "model": "local/qwen4-compact"
+    },
+    "title": {
+      "model": "local/qwen4-compact"
     }
   }
 }
