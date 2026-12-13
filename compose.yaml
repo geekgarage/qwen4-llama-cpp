@@ -1,0 +1,55 @@
+# llama-server (router mode) + the compaction proxy.
+#   1. ./scripts/download-models.sh ./models        (about 35 GB)
+#   2. cp llama-cpp/models.ini models/  and adjust n-cpu-moe / threads for your hardware
+#   3. mkdir -p secrets && openssl rand -hex 32 > secrets/api_key && chmod 600 secrets/api_key
+#   4. docker compose up -d
+# Chat clients use http://<host>:8081/v1 (proxy); llama-server itself is on :8080.
+# Needs the NVIDIA Container Toolkit.
+
+services:
+  llama-cpp:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    entrypoint: ["/app/llama-server"]
+    command:
+      - --models-preset
+      - /models/models.ini
+      - --models-max
+      - "1"
+      - --api-key-file
+      - /run/secrets/api_key
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./models:/models:ro
+      - ./secrets/api_key:/run/secrets/api_key:ro
+    # pin to physical cores and cap RAM; match "threads" in models.ini to the core count
+    cpuset: "0-21"
+    mem_limit: 48g
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  llm-compact:
+    build: ./llm-compact
+    environment:
+      UPSTREAM: http://llama-cpp:8080
+      CTX_TOKENS: "65536"        # must match ctx-size in models.ini
+      TRIGGER_FRAC: "0.75"
+      KEEP_FRAC: "0.30"
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./data/llm-compact:/data
+    mem_limit: 512m
+    depends_on:
+      - llama-cpp
+    restart: unless-stopped

@@ -1,0 +1,8 @@
+# model files and runtime data never go in the repo
+models/
+*.gguf
+data/
+# API keys
+secrets/
+*.key
+.env
