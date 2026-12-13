@@ -192,6 +192,10 @@ put the key in `~/.secrets/llama_api_key`.
 
 - `{file:...}` reads the key from a file, so it never sits in the config itself.
 - `"timeout": false` matters: the first request after a model switch waits for the load.
+- Also set `headerTimeout` and `chunkTimeout` (OpenCode defaults: 5 minutes each). llama.cpp sends no response
+  headers until it has read the whole prompt, and after a compaction the cached prompt no longer matches, so it
+  re-reads everything: 30k+ tokens at 90–170 tokens/s took over 5 minutes, and OpenCode gave up with "Timed out
+  waiting for response headers". The example uses 30 minutes, which still catches a dead server.
 - Set `limit.context` to the same value as `ctx-size`, so OpenCode can trim its own context in time.
 - Keep the `qwen4-compact` model and the `agent` block. OpenCode compacts long sessions itself by having the
   model summarize them, and qwen4 thinks at length in agent sessions (reasoning blocks of 20,000+ characters).
@@ -213,6 +217,7 @@ preflight requests. Without them the browser blocks the call, and the server's l
 | "Context size has been exceeded" far below the limit | Several slots (`parallel` > 1) share one KV cache, and another slot holds an old chat | Set `parallel = 1`. |
 | "request (N tokens) exceeds the available context size" | The chat really is longer than `ctx-size` | Use the compaction proxy, or raise `ctx-size` if VRAM allows. |
 | OpenCode: "Compaction summary reached the output token limit" | The model's thinking uses up the output budget while it summarizes a long session | Use a no-thinking model for the compaction agent (`qwen4-compact` in `clients/opencode/opencode.json`), then run `/compact` in the stuck session. |
+| OpenCode: "Timed out waiting for response headers" after exactly 5 minutes | A long prompt (often right after a compaction) takes llama.cpp more than 5 minutes to read before the first header | Set `headerTimeout` and `chunkTimeout` on the provider, e.g. 1800000 (30 min). `"timeout": false` does not cover them. |
 | An agent's tool call times out after about 2 minutes | The client's tool timeout is shorter than a long generation | Raise it. Claude Code: env `MCP_TOOL_TIMEOUT=600000`. OpenCode: `"timeout": false` on the provider. |
 | First request after switching models takes about a minute | `--models-max 1` unloads one model and loads the other | Expected. Keep the models on NVMe and give clients a long timeout. |
 | Slow generation, GPU mostly idle | Wrong CPU thread count for the expert layers | Set `threads` to the physical cores in the container's CPU set. |

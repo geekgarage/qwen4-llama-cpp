@@ -8,7 +8,9 @@
       "options": {
         "baseURL": "http://<host>:8081/v1",
         "apiKey": "{file:~/.secrets/llama_api_key}",
-        "timeout": false
+        "timeout": false,
+        "headerTimeout": 1800000,
+        "chunkTimeout": 1800000
       },
       "models": {
         "qwen4": {
