@@ -135,6 +135,23 @@ Measured speed at 64k context:
 MTP helps most on code, where the next tokens are predictable. Prose gains little, but it never got slower in
 our tests. With more VRAM, lower `n-cpu-moe` first: every expert layer moved to the GPU speeds up all output.
 
+### Optional: 128k context on 8 GB
+
+The context cache is small for this model: only 10 of its 40 layers use full attention (the rest are linear
+attention with a fixed-size state), so a q8_0 cache costs about 11 KB per token. Going from 64k to 128k adds about
+0.7 GB of VRAM. Moving one more expert layer to the CPU makes room for it:
+
+```ini
+ctx-size = 131072
+n-cpu-moe = 39
+```
+
+Measured on the same RTX 4060 Ti: 7.67 of 8 GB used, 51–54 tok/s on code and 34 on prose (the same as 64k within
+noise). A 114k-token prompt was read in 578 s (198 tok/s) and the model found a fact hidden near its start. The
+trade-offs: only about 0.5 GB stays free, so test with images if you use the vision projector, and after a
+compaction a full re-read of a long prompt takes 10+ minutes (set the client timeouts below accordingly). Raise
+`CTX_TOKENS` in the proxy and `limit.context` in the clients to 131072 as well.
+
 ## Compaction proxy
 
 The proxy in [`llm-compact/`](llm-compact/) keeps long chats working. When a request nears the context limit,
@@ -218,6 +235,7 @@ preflight requests. Without them the browser blocks the call, and the server's l
 | "request (N tokens) exceeds the available context size" | The chat really is longer than `ctx-size` | Use the compaction proxy, or raise `ctx-size` if VRAM allows. |
 | OpenCode: "Compaction summary reached the output token limit" | The model's thinking uses up the output budget while it summarizes a long session | Use a no-thinking model for the compaction agent (`qwen4-compact` in `clients/opencode/opencode.json`), then run `/compact` in the stuck session. |
 | OpenCode: "Timed out waiting for response headers" after exactly 5 minutes | A long prompt (often right after a compaction) takes llama.cpp more than 5 minutes to read before the first header | Set `headerTimeout` and `chunkTimeout` on the provider, e.g. 1800000 (30 min). `"timeout": false` does not cover them. |
+| Generation suddenly drops to a few tokens/s while the GPU is nearly idle | Another CPU-heavy process runs on the same cores as llama.cpp's expert layers | Pin llama.cpp to its own cores (`--cpuset-cpus`) and keep other heavy containers off them. |
 | An agent's tool call times out after about 2 minutes | The client's tool timeout is shorter than a long generation | Raise it. Claude Code: env `MCP_TOOL_TIMEOUT=600000`. OpenCode: `"timeout": false` on the provider. |
 | First request after switching models takes about a minute | `--models-max 1` unloads one model and loads the other | Expected. Keep the models on NVMe and give clients a long timeout. |
 | Slow generation, GPU mostly idle | Wrong CPU thread count for the expert layers | Set `threads` to the physical cores in the container's CPU set. |
